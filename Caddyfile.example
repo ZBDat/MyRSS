@@ -1,0 +1,15 @@
+# 公网部署示例：把 example.com 换成你的域名，并让 DNS A 记录指向 VPS。
+# 内网阶段不需要 Caddy，直接访问宿主机 IP:1200 / IP:8080。
+#
+# 启用方式（在 VPS 上）：
+#   1. 增加 caddy 服务并映射 80/443
+#   2. 挂载本文件为 /etc/caddy/Caddyfile
+#   3. docker compose up -d
+
+rss.example.com {
+    reverse_proxy rsshub:1200
+}
+
+feed.example.com {
+    reverse_proxy freshrss:80
+}

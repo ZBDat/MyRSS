@@ -1,0 +1,96 @@
+name: myrss
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: myrss-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - myrss
+
+  rsshub:
+    image: diygod/rsshub:latest
+    container_name: myrss-rsshub
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TZ: ${TZ:-Asia/Shanghai}
+      CACHE_TYPE: redis
+      REDIS_URL: redis://redis:6379/
+      CACHE_EXPIRE: 600
+      # 公网部署时建议启用，访问需带 ?key=xxx
+      # ACCESS_KEY: ${ACCESS_KEY:-}
+    ports:
+      - "${RSSHUB_PORT:-1200}:1200"
+    depends_on:
+      - redis
+    volumes:
+      # 自定义路由目录。部分 RSSHub 版本需自行确认运行时加载方式。
+      - ./rsshub/custom-routes:/app/lib/routes/custom:ro
+    networks:
+      - myrss
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: myrss-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-freshrss}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-freshrss}
+      POSTGRES_DB: ${DB_BASE:-freshrss}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - myrss
+
+  freshrss:
+    image: freshrss/freshrss:latest
+    container_name: myrss-freshrss
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      CRON_MIN: "*/20"
+      DB_TYPE: pgsql
+      DB_HOST: postgres
+      DB_USER: ${DB_USER:-freshrss}
+      DB_PASSWORD: ${DB_PASSWORD:-freshrss}
+      DB_BASE: ${DB_BASE:-freshrss}
+      # 首次启动自动安装并创建管理员；已安装时 do-install 返回“已安装”，不会重复。
+      # 注意：密码不要包含空格或 shell 特殊字符。
+      FRESHRSS_INSTALL: >-
+        --default-user ${ADMIN_USER:-admin}
+        --language en
+        --db-type pgsql
+        --db-host postgres
+        --db-user ${DB_USER:-freshrss}
+        --db-password ${DB_PASSWORD:-freshrss}
+        --db-base ${DB_BASE:-freshrss}
+        --auth-type form
+        --api-enabled
+      FRESHRSS_USER: >-
+        --user ${ADMIN_USER:-admin}
+        --password ${ADMIN_PASSWORD:-changeme}
+        --api-password ${ADMIN_PASSWORD:-changeme}
+        --email ${ADMIN_EMAIL:-admin@example.com}
+        --language en
+    ports:
+      - "${FRESHRSS_PORT:-8080}:80"
+    depends_on:
+      - postgres
+    volumes:
+      - ./data/freshrss:/var/www/FreshRSS/data
+      - ./freshrss/extensions:/var/www/FreshRSS/extensions
+    networks:
+      - myrss
+
+volumes:
+  redis-data:
+  pg-data:
+
+networks:
+  myrss:
+    driver: bridge
